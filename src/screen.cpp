@@ -175,12 +175,93 @@ GameState selection_menu() {
   if (P1Pressed && P2Pressed) {
     localLCD.clear();
 
-    Serial.write(0xBB);
+    // Serial.write(0xBB);
 
     delay(2000);
     return MAIN_GAME;
   }
   delay(15);
+  return MENU;
+}
+#endif
+
+#ifdef IS_DISPLAY
+
+static unsigned long goalDisplayStartTime = 0;
+static bool showingGoalMessage = false;
+static int p1Score = 0;
+static int p2Score = 0;
+
+GameState gameloop() {
+  unsigned long currTime = millis();
+
+  // 1. CLEAR THE BUFFER UNTIL WE FIND A FRESH HEADER
+  while (Serial.available() > 0 && Serial.peek() != 0xFE) {
+    Serial.read(); // Throw away any background gameplay data bytes
+  }
+
+  // 2. A PACKET IS WAITING: Header(1) + Type(1) + P1(1) + P2(1) = 4 Bytes Minimum
+  if (Serial.peek() == 0xFE && Serial.available() >= 4) {
+    Serial.read(); // Burn the 0xFE header
+    
+    int messageType = Serial.read(); // Check the message type identifier
+    
+    if (messageType == 0xAA) {
+      // VALID SCORE PACKET MATCHED! Safe to read data
+      p1Score = Serial.read(); 
+      p2Score = Serial.read(); 
+
+      // Instantly trigger the clean visual layout
+      localLCD.clear();
+      localLCD.setCursor(5, 0);
+      localLCD.print("GOAL!");
+      
+      goalDisplayStartTime = currTime;
+      showingGoalMessage = true;
+    } 
+    else {
+      // It was garbage or regular coordinate data! Flush it so it doesn't break anything
+      Serial.read(); // Flush what would have been P1 byte
+      Serial.read(); // Flush what would have been P2 byte
+    }
+  }
+
+  // 3. DISPLAY TIMER (No Delays)
+  if (showingGoalMessage) {
+    if (currTime - goalDisplayStartTime >= 2500) {
+      localLCD.clear();
+      
+      localLCD.setCursor(2, 0); 
+      localLCD.print("SCORE: ");
+      localLCD.print(p1Score);
+      localLCD.print("-");
+      localLCD.print(p2Score);
+      
+      showingGoalMessage = false; // Finished drawing, go back to idle wait
+    }
+  }
+
+  return MAIN_GAME;
+}
+#endif
+
+#ifdef IS_DISPLAY
+GameState game_over() {
+  while (Serial.peek() != 0x01 || Serial.peek() != 0x02) {
+    Serial.read();
+  }
+  int winner = Serial.read();
+  if (winner == 0x01) {
+    localLCD.clear();
+    localLCD.setCursor(1, 0);
+    localLCD.print("Winner: P1"); 
+  } else {
+    localLCD.clear();
+    localLCD.setCursor(1, 0);
+    localLCD.print("Winner: P2");
+  }
+  delay(1000);
+  localLCD.clear();
   return MENU;
 }
 #endif

@@ -15,7 +15,7 @@ typedef GameState (*state_funcs)();
 
 GameState game_state = MENU;
 static constexpr state_funcs functions[] = {
-  selection_menu, gameloop 
+  selection_menu, gameloop, game_over 
 };
 
 void setup() {
